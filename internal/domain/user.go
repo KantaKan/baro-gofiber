@@ -21,7 +21,18 @@ type Badge struct {
 	ImageUrl  string             `bson:"imageUrl,omitempty" json:"imageUrl,omitempty"`
 	Color     string             `bson:"color,omitempty" json:"color,omitempty"`
 	Style     string             `bson:"style,omitempty" json:"style,omitempty"`
+	Note      string             `bson:"note,omitempty" json:"note,omitempty"`
+	GivenBy   string             `bson:"givenBy,omitempty" json:"givenBy,omitempty"`
 	AwardedAt time.Time          `bson:"awardedAt" json:"awardedAt"`
+}
+
+type BadgeSummary struct {
+	Name        string    `bson:"_id" json:"name"`
+	Emoji       string    `bson:"emoji" json:"emoji"`
+	ImageUrl    string    `bson:"imageUrl" json:"imageUrl"`
+	Color       string    `bson:"color" json:"color"`
+	Holders     int       `bson:"holders" json:"holders"`
+	LastAwarded time.Time `bson:"lastAwarded" json:"last_awarded"`
 }
 
 type CareEnergyLogEntry struct {
@@ -311,6 +322,8 @@ type UserRepository interface {
 	Create(ctx interface{}, user *User) error
 	Update(ctx interface{}, id primitive.ObjectID, update interface{}) error
 	AddBadge(ctx interface{}, userID primitive.ObjectID, badge Badge) error
+	BadgeLibrary(ctx interface{}, cohort int) ([]BadgeSummary, error)
+	SetBadgePicture(ctx interface{}, cohort int, name, imageUrl string) (int64, error)
 	GrantCareEnergy(ctx interface{}, userID primitive.ObjectID, amount int, note, grantedBy string) error
 	UseCareEnergyProtect(ctx interface{}, userID primitive.ObjectID, dateStr string) error
 	UseCareEnergyFeed(ctx interface{}, userID primitive.ObjectID, quantity, points int) error

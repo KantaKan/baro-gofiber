@@ -711,3 +711,40 @@ func (r *userRepository) FindByIDWithFields(ctx interface{}, id primitive.Object
 	}
 	return &user, nil
 }
+
+func (r *userRepository) BadgeLibrary(ctx interface{}, cohort int) ([]domain.BadgeSummary, error) {
+	c := ctx.(context.Context)
+	cur, err := r.collection.Aggregate(c, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"cohort_number": cohort, "role": "learner"}}},
+		{{Key: "$unwind", Value: "$badges"}},
+		{{Key: "$sort", Value: bson.M{"badges.awardedAt": -1}}},
+		{{Key: "$group", Value: bson.M{
+			"_id":         "$badges.name",
+			"emoji":       bson.M{"$first": "$badges.emoji"},
+			"imageUrl":    bson.M{"$first": "$badges.imageUrl"},
+			"color":       bson.M{"$first": "$badges.color"},
+			"people":      bson.M{"$addToSet": "$_id"},
+			"lastAwarded": bson.M{"$max": "$badges.awardedAt"},
+		}}},
+		{{Key: "$addFields", Value: bson.M{"holders": bson.M{"$size": "$people"}}}},
+		{{Key: "$sort", Value: bson.M{"lastAwarded": -1}}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []domain.BadgeSummary{}
+	return out, cur.All(c, &out)
+}
+
+func (r *userRepository) SetBadgePicture(ctx interface{}, cohort int, name, imageUrl string) (int64, error) {
+	c := ctx.(context.Context)
+	res, err := r.collection.UpdateMany(c,
+		bson.M{"cohort_number": cohort, "badges.name": name},
+		bson.M{"$set": bson.M{"badges.$[b].imageUrl": imageUrl}},
+		options.Update().SetArrayFilters(options.ArrayFilters{Filters: []interface{}{bson.M{"b.name": name}}}),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.ModifiedCount, nil
+}

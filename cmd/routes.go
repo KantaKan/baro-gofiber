@@ -225,6 +225,8 @@ func setupRoutes(app *fiber.App, h Handlers) {
 	admin.Post("/users/:id/badges", h.Admin.AwardBadge)
 	admin.Delete("/users/:id", h.Admin.DeleteUser)
 	admin.Post("/badges/bulk", h.Admin.BulkAwardBadge)
+	admin.Get("/badges", h.Admin.BadgeLibrary)
+	admin.Put("/badges/picture", h.Admin.SetBadgePicture)
 	admin.Post("/users/:id/care-energy", h.Admin.GrantCareEnergy)
 	admin.Post("/care-energy/bulk", h.Admin.BulkGrantCareEnergy)
 	admin.Patch("/users/:id/plant", h.Admin.UpdatePlantOverride)

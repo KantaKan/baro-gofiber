@@ -180,13 +180,14 @@ func (c *Container) initStorage() {
 
 func (c *Container) initServices() {
 	c.UserService = userService.NewService(c.UserRepo)
-	c.BadgeService = userService.NewBadgeService(c.UserRepo)
+
 	c.ReflectionService = reflectionService.NewService(c.DB)
 	c.BarometerService = reflectionService.NewBarometerService(c.DB)
 	c.LeaveService = leaveService.NewService(c.LeaveRepo, c.UserService)
 	c.HolidayService = holiday.NewService(c.HolidayRepo, c.DB)
 	c.CareEnergyService = userService.NewCareEnergyService(c.UserRepo, c.HolidayService)
 	c.NotificationService = notificationService.NewService(c.NotificationRepo)
+	c.BadgeService = userService.NewBadgeService(c.UserRepo, c.NotificationService)
 	c.CosmeticService = userService.NewCosmeticService(c.UserRepo, c.NotificationService)
 	rewardCatalog := append(c.CosmeticService.Catalog(), c.CosmeticService.CharacterCatalog()...)
 	c.RewardService = reward.NewService(c.GiftBoxRepo, reward.NewSelector(reward.SystemRandom{}), rewardCatalog)
