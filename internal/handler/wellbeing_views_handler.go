@@ -480,7 +480,7 @@ func (h *WellbeingViewsHandler) Overview(c *fiber.Ctx) error {
 	}
 	reasons, _, _ := wellbeing.ReasonsFor(*u, attendance.ComputeStats(recs), items, acks, recent, wellbeing.DefaultWords)
 	return utils.SendResponse(c, fiber.StatusOK, "Overview", fiber.Map{
-		"learner":           fiber.Map{"id": u.ID.Hex(), "first_name": u.FirstName, "last_name": u.LastName, "zoom_name": u.ZoomName, "jsd_number": u.JSDNumber, "genmate_group": u.GenmateGroup, "avatar": u.Avatar, "email": u.Email, "created_at": u.ID.Timestamp(), "cohort_number": u.CohortNumber},
+		"learner":           fiber.Map{"id": u.ID.Hex(), "first_name": u.FirstName, "last_name": u.LastName, "zoom_name": u.ZoomName, "jsd_number": u.JSDNumber, "genmate_group": u.GenmateGroup, "avatar": u.Avatar, "email": u.Email, "created_at": u.ID.Timestamp(), "cohort_number": u.CohortNumber, "salesforce_id": u.SalesforceID},
 		"attendance_rate":   attendance.AttendanceRate(days),
 		"leave_used":        attendance.LeaveDaysUsed(days),
 		"streak":            attendance.OnTimeStreak(days),
