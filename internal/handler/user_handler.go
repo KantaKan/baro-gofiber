@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"gofiber-baro/internal/service/staff"
@@ -644,49 +645,10 @@ func (h *UserHandler) UpdatePersonalDetails(c *fiber.Ctx) error {
 		return utils.SendError(c, fiber.StatusForbidden, "You can only update your own details")
 	}
 
-	var body struct {
-		Bio             string             `json:"bio"`
-		SocialLinks     domain.SocialLinks `json:"social_links"`
-		PinnedBadgeIDs  []string           `json:"pinned_badge_ids"`
-		SelectedPalette string             `json:"selected_palette"`
+	update, msg := personalDetailsUpdate(c.Body())
+	if msg != "" {
+		return utils.SendError(c, fiber.StatusBadRequest, msg)
 	}
-	if err := c.BodyParser(&body); err != nil {
-		return utils.SendError(c, fiber.StatusBadRequest, "Invalid request body")
-	}
-
-	if len(body.Bio) > 1000 {
-		return utils.SendError(c, fiber.StatusBadRequest, "Bio must be under 1000 characters")
-	}
-	for _, l := range []*string{&body.SocialLinks.Instagram, &body.SocialLinks.LinkedIn, &body.SocialLinks.GitHub} {
-		clean, ok := webLink(*l)
-		if !ok {
-			return utils.SendError(c, fiber.StatusBadRequest, "Social links must be full web addresses starting with https://")
-		}
-		*l = clean
-	}
-
-	// ponytail: trusts the client's own tier check (getPlantVariant/getUnlockedPalettes in
-	// plant-variants.ts) — only sanity-checks the name here since this is a cosmetic,
-	// owner-only field. Port getEffectivePlantDays/TIER_THRESHOLDS to Go if this ladder
-	// ever gates something non-cosmetic.
-	if body.SelectedPalette != "" && !validPlantPalettes[body.SelectedPalette] {
-		return utils.SendError(c, fiber.StatusBadRequest, "Unknown palette")
-	}
-
-	update := bson.M{
-		"bio":              body.Bio,
-		"social_links":     body.SocialLinks,
-		"selected_palette": body.SelectedPalette,
-	}
-
-	pinnedOIDs := []primitive.ObjectID{}
-	for _, pid := range body.PinnedBadgeIDs {
-		oid, err := primitive.ObjectIDFromHex(pid)
-		if err == nil {
-			pinnedOIDs = append(pinnedOIDs, oid)
-		}
-	}
-	update["pinned_badge_ids"] = pinnedOIDs
 
 	if err := h.userService.UpdateUser(id, update); err != nil {
 		return utils.SendError(c, fiber.StatusInternalServerError, "Error updating personal details")
@@ -1360,4 +1322,56 @@ func (h *UserHandler) UpdateMyPreferences(c *fiber.Ctx) error {
 		return utils.SendError(c, fiber.StatusInternalServerError, "Error saving preferences")
 	}
 	return utils.SendResponse(c, fiber.StatusOK, "Preferences updated", set)
+}
+
+// ponytail: trusts the client's own tier check (getPlantVariant/getUnlockedPalettes in
+// plant-variants.ts) — only sanity-checks the palette name since it's a cosmetic,
+// owner-only field. Port getEffectivePlantDays/TIER_THRESHOLDS to Go if this ladder
+// ever gates something non-cosmetic.
+func personalDetailsUpdate(raw []byte) (bson.M, string) {
+	var body struct {
+		Bio             *string             `json:"bio"`
+		SocialLinks     *domain.SocialLinks `json:"social_links"`
+		PinnedBadgeIDs  *[]string           `json:"pinned_badge_ids"`
+		SelectedPalette *string             `json:"selected_palette"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return nil, "Invalid request body"
+	}
+	update := bson.M{}
+	if body.Bio != nil {
+		if len(*body.Bio) > 1000 {
+			return nil, "Bio must be under 1000 characters"
+		}
+		update["bio"] = *body.Bio
+	}
+	if l := body.SocialLinks; l != nil {
+		for _, f := range []*string{&l.Instagram, &l.LinkedIn, &l.GitHub} {
+			clean, ok := webLink(*f)
+			if !ok {
+				return nil, "Social links must be full web addresses starting with https://"
+			}
+			*f = clean
+		}
+		update["social_links"] = *l
+	}
+	if p := body.SelectedPalette; p != nil {
+		if *p != "" && !validPlantPalettes[*p] {
+			return nil, "Unknown palette"
+		}
+		update["selected_palette"] = *p
+	}
+	if body.PinnedBadgeIDs != nil {
+		pinned := []primitive.ObjectID{}
+		for _, pid := range *body.PinnedBadgeIDs {
+			if oid, err := primitive.ObjectIDFromHex(pid); err == nil {
+				pinned = append(pinned, oid)
+			}
+		}
+		update["pinned_badge_ids"] = pinned
+	}
+	if len(update) == 0 {
+		return nil, "Nothing to update"
+	}
+	return update, ""
 }
