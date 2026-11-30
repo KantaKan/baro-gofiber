@@ -2,6 +2,8 @@ package handler
 
 import (
 	"crypto/rand"
+	"strconv"
+	"strings"
 	"time"
 
 	"gofiber-baro/internal/domain"
@@ -137,7 +139,7 @@ func (h *AdminHandler) AwardBadge(c *fiber.Ctx) error {
 		return utils.SendError(c, fiber.StatusBadRequest, "Invalid user ID")
 	}
 
-	if err := h.badgeService.AwardBadge(userID, body.Type, body.Name, body.Emoji, body.ImageUrl, body.Color, body.Style); err != nil {
+	if err := h.badgeService.AwardBadge(userID, domain.Badge{Type: body.Type, Name: body.Name, Emoji: body.Emoji, ImageUrl: body.ImageUrl, Color: body.Color, Style: body.Style, GivenBy: h.callerName(c)}); err != nil {
 		return utils.SendError(c, fiber.StatusInternalServerError, "Error awarding badge")
 	}
 
@@ -153,6 +155,7 @@ func (h *AdminHandler) BulkAwardBadge(c *fiber.Ctx) error {
 		ImageUrl string   `json:"imageUrl"`
 		Color    string   `json:"color"`
 		Style    string   `json:"style"`
+		Note     string   `json:"note"`
 	}
 
 	var body RequestBody
@@ -167,6 +170,10 @@ func (h *AdminHandler) BulkAwardBadge(c *fiber.Ctx) error {
 	if body.Name == "" {
 		return utils.SendError(c, fiber.StatusBadRequest, "Badge name is required")
 	}
+	if len(body.Note) > 280 {
+		return utils.SendError(c, fiber.StatusBadRequest, "Note must be under 280 characters")
+	}
+	badge := domain.Badge{Type: body.Type, Name: body.Name, Emoji: body.Emoji, ImageUrl: body.ImageUrl, Color: body.Color, Style: body.Style, Note: strings.TrimSpace(body.Note), GivenBy: h.callerName(c)}
 
 	successCount := 0
 	failCount := 0
@@ -178,7 +185,7 @@ func (h *AdminHandler) BulkAwardBadge(c *fiber.Ctx) error {
 			continue
 		}
 
-		if err := h.badgeService.AwardBadge(userID, body.Type, body.Name, body.Emoji, body.ImageUrl, body.Color, body.Style); err != nil {
+		if err := h.badgeService.AwardBadge(userID, badge); err != nil {
 			failCount++
 			continue
 		}
@@ -580,4 +587,47 @@ func (h *AdminHandler) ResetPassword(c *fiber.Ctx) error {
 	}
 	c.Set(fiber.HeaderCacheControl, "no-store")
 	return utils.SendResponse(c, fiber.StatusOK, "Password reset", fiber.Map{"temporary_password": temp})
+}
+
+func (h *AdminHandler) callerName(c *fiber.Ctx) string {
+	if claims, ok := c.Locals("user").(*middleware.Claims); ok {
+		if u, err := h.userService.GetUserByID(claims.UserID); err == nil && u != nil {
+			return u.FirstName
+		}
+	}
+	return "Your team"
+}
+
+// @Summary  Badge library  @Tags admin  @Security BearerAuth  @Router /admin/badges [get]
+func (h *AdminHandler) BadgeLibrary(c *fiber.Ctx) error {
+	cohort, err := strconv.Atoi(c.Query("cohort"))
+	if err != nil {
+		return utils.SendError(c, fiber.StatusBadRequest, "cohort is required")
+	}
+	list, err := h.badgeService.Library(cohort)
+	if err != nil {
+		return utils.SendError(c, fiber.StatusInternalServerError, "Error loading badges")
+	}
+	return utils.SendResponse(c, fiber.StatusOK, "Badges", list)
+}
+
+// @Summary  Set badge picture for all holders  @Tags admin  @Security BearerAuth  @Router /admin/badges/picture [put]
+func (h *AdminHandler) SetBadgePicture(c *fiber.Ctx) error {
+	var body struct {
+		Cohort   int    `json:"cohort"`
+		Name     string `json:"name"`
+		ImageUrl string `json:"imageUrl"`
+	}
+	if err := c.BodyParser(&body); err != nil || body.Cohort == 0 || body.Name == "" {
+		return utils.SendError(c, fiber.StatusBadRequest, "cohort and name are required")
+	}
+	link, ok := webLink(body.ImageUrl)
+	if !ok {
+		return utils.SendError(c, fiber.StatusBadRequest, "Picture must be a web address starting with https://")
+	}
+	n, err := h.badgeService.SetPicture(body.Cohort, body.Name, link)
+	if err != nil {
+		return utils.SendError(c, fiber.StatusInternalServerError, "Error updating badge picture")
+	}
+	return utils.SendResponse(c, fiber.StatusOK, "Badge picture updated", fiber.Map{"updated": n})
 }
